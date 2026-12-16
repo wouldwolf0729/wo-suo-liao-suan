@@ -184,6 +184,11 @@ function diffOf(x){var d=null;
  else if(x)d=x.botDifficulty;
  return DIFFS[d]?d:"medium";}
 function diffLabel(x){return DIFFS[diffOf(x)].label;}
+function roundsOf(x){var r=null;
+ if(typeof x==="number")r=x;else if(x&&x.settings)r=x.settings.rounds;
+ else if(x)r=x.rounds;
+ r=Math.round(r);if(isNaN(r))r=5;
+ return clamp(r,1,20);}
 var PEER_PREFIX="wo-suo-liao-suan-";
 var BOT_DELAY=(typeof window!=="undefined"&&window.__BOT_DELAY)||950;
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
@@ -231,7 +236,7 @@ function evalBest(cards){
 
 var client={mode:null,myName:"",code:"",peer:null,hostConn:null,conns:{},mySeatId:null,
  view:null,error:"",joining:false,solo:false,seenEventId:0,
- home:{name:"",code:"",botCount:2,difficulty:"medium"},
+ home:{name:"",code:"",botCount:2,difficulty:"medium",rounds:5},
  ui:{skillOpen:false,skillSel:{},raiseTo:null,turnKey:"",hideNotice:""}};
 var host=null,botTimer=null,countdownTimer=null,pendingTimer=null,botToken=0,eventSeq=0;
 function log(G,msg){G.log.unshift(msg);if(G.log.length>120)G.log.length=120;}
@@ -259,6 +264,7 @@ function makePlayer(seatId,name,isBot){
   betRound:0,betHand:0,acted:false,skillUsed:false,peeks:{},notice:null};}
 function normalizeSettings(G,s){
  s.botDifficulty=diffOf(s.botDifficulty);
+ s.rounds=roundsOf(s);
  var maxBots=4;
  if(G)maxBots=Math.min(4,5-humans(G).length);
  s.botCount=clamp(Math.round(s.botCount)||0,0,Math.max(0,maxBots));
@@ -380,7 +386,7 @@ function startGame(){
  G.players.forEach(function(p){p.chips=50;});
  G.handNum=0;G.rankings=null;G.summary=null;
  G.dealerIdx=Math.floor(Math.random()*G.players.length)-1;
- log(G,"對局開始！5 人・每人 50 籌碼・共五局，五局結束籌碼最多者勝。");
+ log(G,"對局開始！5 人・每人 50 籌碼・共 "+roundsOf(G)+" 局，打滿 "+roundsOf(G)+" 局後籌碼最多者勝。");
  startHand();}
 function buildDeck(){
  var d=[];
@@ -506,7 +512,7 @@ function showdown(){
  finishHand();}
 function finishHand(){
  var G=host;clearPendingTimer();G.pending=null;
- if(G.handNum>=5){finishGame(null);return;}
+ if(G.handNum>=roundsOf(G)){finishGame(null);return;}
  G.phase="handEnd";
  broadcast();}
 function finishGame(note){
@@ -519,7 +525,7 @@ function finishGame(note){
  var top=sorted[0].chips;
  var champs=sorted.filter(function(p){return p.chips===top;})
   .map(function(p){return p.name;}).join("、");
- var text=(note?note+" ":"")+"五局結束！冠軍 "+champs+"（"+top+" 籌碼）。";
+ var text=(note?note+" ":roundsOf(G)+" 局結束！")+"冠軍 "+champs+"（"+top+" 籌碼）。";
  log(G,text);setEvent(G,text,"win");
  if(!G.summary)G.summary={text:text,winners:[],results:[]};
  G.phase="over";
@@ -880,11 +886,11 @@ function hostHandleAction(seatId,a){
  var p=playerById(G,seatId);if(!p)return;
  var isHost=seatId===client.mySeatId;
  if(a.type==="settings"&&isHost&&G.phase==="lobby"&&G.step==="settings"){
-  G.settings=normalizeSettings(G,{botCount:a.botCount,botDifficulty:a.botDifficulty});
+  G.settings=normalizeSettings(G,{botCount:a.botCount,botDifficulty:a.botDifficulty,rounds:a.rounds});
   resetReady(G);broadcast();return;}
  if(a.type==="toReady"&&isHost&&G.phase==="lobby"&&G.step==="settings"){
   G.step="ready";resetReady(G);
-  log(G,"房主完成設定："+humanSlots(G)+" 位真人＋"+G.settings.botCount+" 位機器人，難度"+diffLabel(G)+"。");
+  log(G,"房主完成設定："+humanSlots(G)+" 位真人＋"+G.settings.botCount+" 位機器人，難度"+diffLabel(G)+"，共 "+roundsOf(G)+" 局。");
   broadcast();return;}
  if(a.type==="backSettings"&&isHost&&G.phase==="lobby"&&G.step==="ready"){
   G.step="settings";resetReady(G);broadcast();return;}
@@ -981,25 +987,36 @@ function chipsSVG(){
  '<text x="152" y="56" font-size="22" fill="#1a1a1a">♠</text></g></svg>';}
 function bannerHTML(){
  return '<div class="banner"><h1>我梭了算</h1><div class="en">ALL IN · 5 PLAYERS</div>'+
- '<p>五人撲克對決：每人 50 籌碼、共打五局，每局抽一張角色牌——嘴砲王、偷窺狂、霸道總裁……'+
- '用技能翻盤，或直接梭哈。五局結束，籌碼最多的人贏。</p>'+chipsSVG()+'</div>';}
+ '<p>五人撲克對決：每人 50 籌碼、局數可自訂（1～20 局，預設五局），每局抽一張角色牌——嘴砲王、偷窺狂、霸道總裁……'+
+ '用技能翻盤，或直接梭哈。打滿設定局數，籌碼最多的人贏。</p>'+chipsSVG()+'</div>';}
 function difficultySegHTML(current,onclickFn){
  return '<div class="seg" role="group" aria-label="機器人難度">'+
   ["easy","medium","hard","expert"].map(function(d){
    return '<button type="button" class="'+(diffOf(current)===d?"on":"")+'" '+
     'onclick="'+onclickFn+'(\''+d+'\')">'+DIFFS[d].label+'</button>';}).join("")+'</div>'+
   '<p class="note" style="margin-top:6px">'+DIFFS[diffOf(current)].desc+'（全房共用，含斷線託管；機器人不偷看他人手牌）</p>';}
+function roundsSegHTML(current,setFn,currentExpr){
+ var cur=roundsOf(current);
+ return '<div class="seg" role="group" aria-label="局數快捷選擇">'+
+  [3,5,10,15,20].map(function(n){
+   return '<button type="button" class="'+(cur===n?"on":"")+'" '+
+    'onclick="'+setFn+'('+n+')">'+n+' 局</button>';}).join("")+'</div>'+
+  '<div class="row" style="margin-top:8px"><span class="stepper">'+
+  '<button type="button" '+(cur<=1?"disabled":"")+' onclick="'+setFn+'('+currentExpr+'-1)" aria-label="減少局數">−</button>'+
+  '<span class="n">'+cur+'</span>'+
+  '<button type="button" '+(cur>=20?"disabled":"")+' onclick="'+setFn+'('+currentExpr+'+1)" aria-label="增加局數">＋</button></span>'+
+  '<span class="small muted">共打 <b>'+cur+' 局</b>（可選 1～20 局，預設 5 局）</span></div>';}
 function rulesHTML(){
  var roleRows=ROLE_KEYS.map(function(k){
   return '<tr><th>'+ROLES[k].name+'</th><td>'+ROLES[k].desc+'</td></tr>';}).join("");
  return '<details class="rules"><summary>遊戲規則</summary>'+
  '<ul>'+
- '<li>遊戲共進行<b>五局</b>，每局玩家抽取一張角色牌（8 種技能隨機不重複發給 5 人，每局重抽）。</li>'+
+ '<li>局數由房主設定（<b>1～20 局，預設五局</b>；快速單人也可設定），每局玩家抽取一張角色牌（8 種技能隨機不重複發給 5 人，每局重抽）。</li>'+
  '<li>每人起始 <b>50 個籌碼</b>（跨局保留），每局開始前每人先下注 1 個籌碼（底注）。</li>'+
  '<li>五名玩家<b>輪流當莊家</b>，莊家作為第一個下注者；其他玩家依序使用技能／下注或棄牌。</li>'+
  '<li>技能在自己下注階段、<b>下注前</b>可使用，每局只能使用一次（封技股長為反應式攔截，見下）。</li>'+
  '<li>該局結束時，剩餘玩家亮牌比大小，牌面大小比照德州撲克；只剩一人未棄牌時直接贏得底池不亮牌。</li>'+
- '<li>五局結束結算各自籌碼，籌碼最多者勝（同籌碼並列）。籌碼歸零者後續局出局觀戰。</li>'+
+ '<li>打滿設定局數後結算各自籌碼，籌碼最多者勝（同籌碼並列）。籌碼歸零者後續局出局觀戰。</li>'+
  '</ul>'+
  '<h3 style="margin:12px 0 4px">角色技能</h3>'+
  '<table class="cardtable"><tr><th style="width:6.5em">角色</th><th>技能</th></tr>'+roleRows+'</table>'+
@@ -1047,6 +1064,8 @@ function renderHome(){
   return '<button type="button" class="'+(h.botCount===n?"on":"")+'" onclick="homeSetBots('+n+')">'+
    n+' 位<br><span class="small">'+(5-n)+' 位真人</span></button>';}).join("")+'</div>'+
  '<label class="fld">機器人難度</label>'+difficultySegHTML(h.difficulty,"homeSetDiff")+
+ '<label class="fld">局數（建立房間與快速單人共用）</label>'+
+ roundsSegHTML(h.rounds,"homeSetRounds","client.home.rounds")+
  '<button type="button" class="btn primary home-btn" onclick="uiCreateRoom()">建立房間</button>'+
  '<button type="button" class="btn gold home-btn" onclick="uiSolo()">快速單人測試（4 位機器人）</button>'+
  '<p class="note">房主的裝置負責主持對局，遊玩期間請保持此頁面開啟；朋友輸入房間碼即可加入，不需帳號。</p>'+
@@ -1062,6 +1081,7 @@ function renderHome(){
  '<div class="card">'+rulesHTML()+'</div>';}
 function homeSetBots(n){client.home.botCount=n;render();}
 function homeSetDiff(d){client.home.difficulty=d;render();}
+function homeSetRounds(n){client.home.rounds=roundsOf(n);render();}
 function readName(id){
  var el=document.getElementById(id);
  var name=el?el.value.trim():"";
@@ -1070,11 +1090,11 @@ function uiCreateRoom(){
  var name=readName("hostNameInput");
  if(!name){client.error="請先輸入你的名字。";render();return;}
  client.home.name=name;client.error="";
- hostCreateRoom(name,{botCount:client.home.botCount,botDifficulty:client.home.difficulty},false);}
+ hostCreateRoom(name,{botCount:client.home.botCount,botDifficulty:client.home.difficulty,rounds:client.home.rounds},false);}
 function uiSolo(){
  var name=readName("hostNameInput")||"玩家";
  client.home.name=name;client.error="";
- hostCreateRoom(name,{botCount:4,botDifficulty:client.home.difficulty},true);}
+ hostCreateRoom(name,{botCount:4,botDifficulty:client.home.difficulty,rounds:client.home.rounds},true);}
 function uiJoinRoom(){
  var name=readName("joinNameInput");
  var codeEl=document.getElementById("joinCodeInput");
@@ -1118,19 +1138,21 @@ function renderLobby(v){
     return '<button type="button" class="'+(v.settings.botCount===n?"on":"")+'" '+(dis?"disabled":"")+
      ' onclick="lobbySetBots('+n+')">'+n+' 位<br><span class="small">'+(5-n)+' 位真人</span></button>';}).join("")+'</div>'+
    '<label class="fld">機器人難度</label>'+difficultySegHTML(v.settings.botDifficulty,"lobbySetDiff")+
+   '<label class="fld">局數</label>'+roundsSegHTML(v.settings.rounds,"lobbySetRounds","client.view.settings.rounds")+
+   '<p class="note">更改局數（或其他設定）會重置全員準備並停止倒數。</p>'+
    '<div class="controls"><button type="button" class="btn primary big" onclick="sendAction({type:\'toReady\'})">下一步：全員準備</button></div>'+
    '<p class="note">把房間碼告訴朋友，他們輸入房間碼即可加入。遊玩期間房主請保持此頁面開啟。</p></div>';
   }else{
    main='<div class="card"><h2><span class="step-tag">步驟 1</span>等待房主設定</h2>'+
    '<p class="muted">目前設定：'+(5-v.settings.botCount)+' 位真人＋'+v.settings.botCount+
-   ' 位機器人，難度'+diffLabel(v.settings)+'。房主完成設定後進入準備階段。</p></div>';
+   ' 位機器人，難度'+diffLabel(v.settings)+'，共 '+roundsOf(v.settings)+' 局。房主完成設定後進入準備階段。</p></div>';
   }
  }else{
   var me=v.players.filter(function(p){return p.seatId===v.mySeatId;})[0];
   var need=(5-v.settings.botCount)-v.players.filter(function(p){return !p.isBot;}).length;
   main='<div class="card"><h2><span class="step-tag">步驟 2</span>全員準備</h2>'+cd+
   '<p class="muted">設定：'+(5-v.settings.botCount)+' 位真人＋'+v.settings.botCount+
-  ' 位機器人，難度'+diffLabel(v.settings)+'。'+
+  ' 位機器人，難度'+diffLabel(v.settings)+'，共 '+roundsOf(v.settings)+' 局。'+
   (need>0?'還差 '+need+' 位真人加入（房間碼 '+esc(client.code)+'）。':'真人座位已滿，全員準備後 3 秒開始。')+'</p>'+
   '<div class="controls">'+
   (me&&me.ready?
@@ -1147,10 +1169,13 @@ function renderLobby(v){
   '<div class="card">'+rulesHTML()+'</div>';}
 function lobbySetBots(n){
  var v=client.view;
- sendAction({type:"settings",botCount:n,botDifficulty:v.settings.botDifficulty});}
+ sendAction({type:"settings",botCount:n,botDifficulty:v.settings.botDifficulty,rounds:v.settings.rounds});}
 function lobbySetDiff(d){
  var v=client.view;
- sendAction({type:"settings",botCount:v.settings.botCount,botDifficulty:d});}
+ sendAction({type:"settings",botCount:v.settings.botCount,botDifficulty:d,rounds:v.settings.rounds});}
+function lobbySetRounds(n){
+ var v=client.view;
+ sendAction({type:"settings",botCount:v.settings.botCount,botDifficulty:v.settings.botDifficulty,rounds:roundsOf(n)});}
 function myPlayer(v){return v.players.filter(function(p){return p.seatId===v.mySeatId;})[0];}
 function seatHTML(v,p){
  var tags="";
@@ -1200,7 +1225,7 @@ function tableHTML(v){
  for(var i=v.community.length;i<target;i++)
   comm+='<span class="slot">'+(i===3?"轉牌":i===4?"河牌":"加碼")+'</span>';
  return '<div class="table"><div class="pot">底池 '+v.pot+' 籌碼</div>'+
-  '<div class="street">第 '+v.handNum+'／5 局・'+streetName(v.street)+
+  '<div class="street">第 '+v.handNum+'／'+roundsOf(v.settings)+' 局・'+streetName(v.street)+
   (v.currentBet>0?'・目前最高下注 '+v.currentBet:"")+'</div>'+
   '<div class="comm">'+comm+'</div></div>';}
 function skillPanelHTML(v,me){
@@ -1275,9 +1300,9 @@ function actionBarHTML(v){
  var me=myPlayer(v);
  var dealer=v.players.filter(function(p){return p.seatId===v.dealerSeatId;})[0];
  var turn=v.players.filter(function(p){return p.seatId===v.turnSeatId;})[0];
- var title="第 "+v.handNum+"／5 局・"+streetName(v.street);
+ var title="第 "+v.handNum+"／"+roundsOf(v.settings)+" 局・"+streetName(v.street);
  if(v.phase==="handEnd")title="第 "+v.handNum+" 局結束";
- if(v.phase==="over")title="五局結束・最終結算";
+ if(v.phase==="over")title=(v.handNum>=roundsOf(v.settings)?roundsOf(v.settings)+" 局結束":"提前結算")+"・最終結算";
  var instr="";
  var controls="";
  var pend=v.pending;
