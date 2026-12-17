@@ -345,6 +345,20 @@ border:1px solid var(--line);border-radius:14px;padding:7px 12px;line-height:1.5
 .chatrow input{flex:1 1 auto;min-width:0}
 .chatrow .btn{flex:0 0 auto}
 @media(max-width:400px){.chatmsg{max-width:96%}.lastact{padding:9px 11px}}
+/* ===== 準備室：頂部固定資訊卡捲動時不遮下方按鈕 =====
+   固定卡下方留白；下方卡片/按鈕/輸入框捲動定位（聚焦、跳轉）時
+   預留固定卡高度的 scroll-margin，不會被壓在固定卡底下 */
+.actionbar{margin-bottom:14px}
+.actionbar~.room-grid,.actionbar~.card,.actionbar~.err,
+.room-grid .card,.room-grid button,.room-grid input,.room-grid summary,
+.chatbox,.chatbox button,.chatbox input{
+ scroll-margin-top:118px}
+@media(max-width:640px){
+ .actionbar{margin-bottom:12px}
+ .actionbar~.room-grid,.actionbar~.card,.actionbar~.err,
+ .room-grid .card,.room-grid button,.room-grid input,.room-grid summary,
+ .chatbox,.chatbox button,.chatbox input{
+  scroll-margin-top:196px}}
 </style>
 </head>
 <body>
