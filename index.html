@@ -345,20 +345,6 @@ border:1px solid var(--line);border-radius:14px;padding:7px 12px;line-height:1.5
 .chatrow input{flex:1 1 auto;min-width:0}
 .chatrow .btn{flex:0 0 auto}
 @media(max-width:400px){.chatmsg{max-width:96%}.lastact{padding:9px 11px}}
-/* ===== 準備室：頂部固定資訊卡捲動時不遮下方按鈕 =====
-   固定卡下方留白；下方卡片/按鈕/輸入框捲動定位（聚焦、跳轉）時
-   預留固定卡高度的 scroll-margin，不會被壓在固定卡底下 */
-.actionbar{margin-bottom:14px}
-.actionbar~.room-grid,.actionbar~.card,.actionbar~.err,
-.room-grid .card,.room-grid button,.room-grid input,.room-grid summary,
-.chatbox,.chatbox button,.chatbox input{
- scroll-margin-top:118px}
-@media(max-width:640px){
- .actionbar{margin-bottom:12px}
- .actionbar~.room-grid,.actionbar~.card,.actionbar~.err,
- .room-grid .card,.room-grid button,.room-grid input,.room-grid summary,
- .chatbox,.chatbox button,.chatbox input{
-  scroll-margin-top:196px}}
 </style>
 </head>
 <body>
@@ -404,7 +390,7 @@ function diffOf(x){var d=null;
  else if(x)d=x.botDifficulty;
  return DIFFS[d]?d:"medium";}
 function diffLabel(x){return DIFFS[diffOf(x)].label;}
-var SPEEDS={"slow":{label:"慢",mult:2},"medium":{label:"中",mult:1},"fast":{label:"快",mult:0.4}};
+var SPEEDS={"xslow":{label:"超慢（思考3倍）",mult:3},"slow":{label:"慢（思考2倍）",mult:2},"medium":{label:"中（思考1倍）",mult:1},"fast":{label:"快（思考0.5倍）",mult:0.5}};
 function speedOf(x){var s=null;
  if(typeof x==="string")s=x;else if(x&&x.settings)s=x.settings.botSpeed;
  else if(x)s=x.botSpeed;
@@ -1621,10 +1607,10 @@ function difficultySegHTML(current,onclickFn){
   '<p class="note" style="margin-top:6px">'+DIFFS[diffOf(current)].desc+'（全房共用，含暫時離開託管；機器人不偷看他人手牌）</p>';}
 function speedSegHTML(current,onclickFn){
  return '<div class="seg" role="group" aria-label="機器人出牌速度">'+
-  ["slow","medium","fast"].map(function(k){
+  ["xslow","slow","medium","fast"].map(function(k){
    return '<button type="button" class="'+(speedOf(current)===k?"on":"")+'" '+
     'onclick="'+onclickFn+'(\''+k+'\')">'+SPEEDS[k].label+'</button>';}).join("")+'</div>'+
-  '<p class="note" style="margin-top:6px">機器人出牌速度：慢約 2 倍時間、中為預設、快約 0.4 倍時間。</p>';}
+  '<p class="note" style="margin-top:6px">機器人思考時間：超慢 3 倍、慢 2 倍、中 1 倍（預設）、快 0.5 倍。</p>';}
 function settingsSummaryText(settings){
  var bots=settings.botCount;
  return (5-bots)+' 位真人＋'+bots+' 位機器人'+
