@@ -323,6 +323,28 @@ overflow-wrap:break-word;word-break:keep-all}
  .prowmain{flex-basis:150px;min-width:min(150px,100%)}
  .avatar{flex-basis:38px;width:38px;height:38px;font-size:1rem}
  .prow .rolecard{flex-basis:44px;width:44px}}
+/* ===== 上一位玩家行動（上方）＋玩家聊天室（下方） ===== */
+.lastact{margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+background:var(--gold-soft);color:var(--ink);border:2px solid var(--gold);
+border-radius:14px;padding:10px 14px;font-weight:900;line-height:1.55;box-shadow:var(--shadow)}
+.lastact .latag{flex:0 0 auto;background:var(--felt);color:#fff;border-radius:999px;
+padding:2px 12px;font-size:.82rem;letter-spacing:.08em}
+.lastact .latext{min-width:0;overflow-wrap:anywhere}
+.lastact.none{background:var(--panel2);border-color:var(--line);color:var(--muted)}
+.chatbox h2{font-size:1.05rem}
+.chatlist{max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;
+padding:4px 2px;margin-top:8px}
+.chatmsg{max-width:88%;align-self:flex-start;background:var(--panel2);color:var(--ink);
+border:1px solid var(--line);border-radius:14px;padding:7px 12px;line-height:1.55;overflow-wrap:anywhere}
+.chatmsg.mine{align-self:flex-end;background:var(--gold-soft);border-color:var(--gold)}
+.chatmsg .cmeta{font-size:.78rem;font-weight:900;color:var(--muted);margin-bottom:1px}
+.chatmsg.mine .cmeta{color:var(--gold)}
+:root[data-theme="dark"] .chatmsg.mine .cmeta{color:#ffd54f}
+.chatempty{color:var(--muted);font-weight:700;padding:6px 2px}
+.chatrow{display:flex;gap:9px;margin-top:10px;align-items:stretch}
+.chatrow input{flex:1 1 auto;min-width:0}
+.chatrow .btn{flex:0 0 auto}
+@media(max-width:400px){.chatmsg{max-width:96%}.lastact{padding:9px 11px}}
 </style>
 </head>
 <body>
@@ -431,8 +453,9 @@ var client={mode:null,myName:"",code:"",peer:null,hostConn:null,conns:{},mySeatI
  lastDataAt:0,heartbeatTimer:null,reconnectTimer:null,migrationTimer:null,migrationDueAt:0,
  peerGen:0,awayTimers:{},hostPeerPurpose:"",takeoverRank:0,visibleCheckTimer:null,
  home:{name:"",code:"",botCount:2,difficulty:"medium",botSpeed:"medium",rounds:5},
- ui:{skillOpen:false,skillSel:{},raiseTo:null,turnKey:"",hideNotice:"",lastHandNum:0,note:""}};
-var host=null,botTimer=null,countdownTimer=null,pendingTimer=null,botToken=0,eventSeq=0;
+ ui:{skillOpen:false,skillSel:{},raiseTo:null,turnKey:"",hideNotice:"",lastHandNum:0,note:"",
+ chatDraft:"",chatStick:true,chatFocus:false}};
+var host=null,botTimer=null,countdownTimer=null,pendingTimer=null,botToken=0,eventSeq=0,chatSeq=0;
 var pendingFn=null,pendingDeadline=0,countdownEndsAt=0,botDueAt=0,toastTimer=null;
 function deepCopy(o){return o?JSON.parse(JSON.stringify(o)):null;}
 function showToast(msg){
@@ -442,6 +465,10 @@ function showToast(msg){
  toastTimer=setTimeout(function(){t.hidden=true;},2600);}
 function log(G,msg){G.log.unshift(msg);if(G.log.length>120)G.log.length=120;}
 function setEvent(G,text,kind){G.lastEvent={id:++eventSeq,text:text,kind:kind||""};}
+/* 上一位玩家行動：只放公開資訊（下注/跟注/棄牌/技能公開部分），
+   偷窺內容、未公開手牌絕不寫進來；同步給全員，輪到下一個或自己時上方都看得到 */
+function setLastAction(G,p,text){
+ G.lastAction={seatId:p?p.seatId:null,name:p?p.name:"",text:text};}
 function playerById(G,id){for(var i=0;i<G.players.length;i++)if(G.players[i].seatId===id)return G.players[i];return null;}
 function humans(G){return G.players.filter(function(p){return !p.isBot;});}
 function humanSlots(G){return 5-G.settings.botCount;}
@@ -458,7 +485,7 @@ function newHostState(settings){
  return {phase:"lobby",step:"settings",settings:settings,players:[],
   handNum:0,dealerIdx:0,street:0,deck:[],community:[],plusUsed:false,
   turnIdx:0,pending:null,summary:null,rankings:null,lastEvent:null,
-  countdown:null,log:[]};}
+  lastAction:null,chat:[],countdown:null,log:[]};}
 function makePlayer(seatId,name,isBot,joinSeq){
  return {seatId:seatId,name:name,isBot:!!isBot,connected:!isBot,ready:!!isBot,
   joinSeq:(joinSeq==null?999:joinSeq),away:false,
@@ -532,6 +559,7 @@ function hostOnConnection(conn){
   else if(data.t==="resync"&&conn._seatId){
    try{conn.send({t:"state",view:viewFor(conn._seatId)});
     conn.send({t:"snapshot",state:deepCopy(host),hostSeatId:client.mySeatId});}catch(e){}}
+  else if(data.t==="chat"&&conn._seatId)hostHandleChat(conn._seatId,data.text);
   else if(data.t==="act"&&conn._seatId)hostHandleAction(conn._seatId,data.action||{});});
  conn.on("close",function(){if(conn._seatId)hostHandleDisconnect(conn._seatId,conn,false);});
  conn.on("error",function(){if(conn._seatId)hostHandleDisconnect(conn._seatId,conn,false);});}
@@ -612,7 +640,8 @@ function viewFor(seatId){
    targetSeatId:G.pending.targetSeatId||null,blockerSeatId:G.pending.blockerSeatId||null,
    skillName:G.pending.skillName||null}:null,
   summary:summary?{text:summary.text,winners:summary.winners}:null,
-  rankings:G.rankings,lastEvent:G.lastEvent,countdown:G.countdown,log:G.log,
+  rankings:G.rankings,lastEvent:G.lastEvent,lastAction:G.lastAction||null,
+  chat:G.chat||[],countdown:G.countdown,log:G.log,
   hostSeatId:client.mySeatId,
   mySeatId:seatId,
   myHand:me?me.hand.map(function(h){return{card:h.c,pub:h.pub};}):[],
@@ -669,7 +698,7 @@ function buildDeck(){
  return shuffle(d);}
 function startHand(){
  var G=host;botToken++;clearPendingTimer();
- G.handNum++;G.summary=null;G.pending=null;G.plusUsed=false;G.street=0;
+ G.handNum++;G.summary=null;G.pending=null;G.plusUsed=false;G.street=0;G.lastAction=null;
  var parts=G.players.filter(function(p){return p.chips>0;});
  if(parts.length<2){finishGame("只剩一名玩家有籌碼，提前結算。");return;}
  /* 莊家輪替到下一位有籌碼者 */
@@ -813,7 +842,7 @@ function abortToLobby(){
   var np=makePlayer(p.seatId,p.name,false,p.joinSeq);
   np.connected=p.connected;np.away=p.away;Object.assign(p,np);});
  G.phase="lobby";G.step="settings";G.handNum=0;G.community=[];
- G.pending=null;G.summary=null;G.rankings=null;G.plusUsed=false;
+ G.pending=null;G.summary=null;G.rankings=null;G.plusUsed=false;G.lastAction=null;
  normalizeSettings(G,G.settings);
  log(G,"房主中止對局，回到準備室。");
  resetReady(G);broadcast();}
@@ -830,17 +859,19 @@ function doBet(seatId,kind,amount){
   if(p.role==="gambler"&&!p.skillUsed){
    refund=Math.floor(p.betHand/2);
    if(refund>0){p.chips+=refund;p.betHand-=refund;p.skillUsed=true;}}
-  log(G,p.name+" 棄牌。"+(refund>0?"賭俠哥投降輸一半，拿回 "+refund+" 籌碼。":""));
+  var foldMsg=p.name+" 棄牌。"+(refund>0?"賭俠哥投降輸一半，拿回 "+refund+" 籌碼。":"");
+  log(G,foldMsg);setLastAction(G,p,foldMsg);
  }else if(kind==="check"){
   if(toCall>0)return false;
-  p.acted=true;log(G,p.name+" 過牌。");
+  p.acted=true;log(G,p.name+" 過牌。");setLastAction(G,p,p.name+" 過牌。");
  }else if(kind==="call"){
   if(toCall<=0)return false;
   var pay=Math.min(toCall,maxPay(p));
   if(pay<=0)return false;
   payBet(G,p,pay);p.acted=true;
   if(pay<toCall||p.chips===0)p.committed=true;
-  log(G,p.name+" 跟注 "+pay+(p.committed?"（籌碼全下）":"")+"。");
+  var callMsg=p.name+" 跟注 "+pay+(p.committed?"（籌碼全下）":"")+"。";
+  log(G,callMsg);setLastAction(G,p,callMsg);
  }else if(kind==="raise"){
   var target=Math.round(amount)||0;
   var maxTarget=p.betRound+maxPay(p);
@@ -849,14 +880,16 @@ function doBet(seatId,kind,amount){
   payBet(G,p,diff);p.acted=true;
   if(p.chips===0)p.committed=true;
   G.players.forEach(function(q){if(q!==p&&canAct(q))q.acted=false;});
-  log(G,p.name+(cb===0?" 下注 ":" 加注到 ")+target+"。");
+  var raiseMsg=p.name+(cb===0?" 下注 ":" 加注到 ")+target+"。";
+  log(G,raiseMsg);setLastAction(G,p,raiseMsg);
  }else if(kind==="allin"){
   if(p.role==="gambler"||p.chips<=0)return false;
   var all=p.chips;
   payBet(G,p,all);p.acted=true;p.committed=true;
   if(p.betRound>cb)
    G.players.forEach(function(q){if(q!==p&&canAct(q))q.acted=false;});
-  log(G,p.name+" All-in！共下注 "+p.betRound+"。");
+  var allinMsg=p.name+" All-in！共下注 "+p.betRound+"。";
+  log(G,allinMsg);setLastAction(G,p,allinMsg);
   setEvent(G,p.name+" 梭了！All-in "+p.betRound+" 籌碼","win");
  }else return false;
  advanceAfterAction(G,G.players.indexOf(p));
@@ -932,7 +965,8 @@ function doSkill(seatId,params){
  if(blocker){
   G.pending={type:"block",fromSeatId:p.seatId,blockerSeatId:blocker.seatId,
    skillName:ROLES[role].name,params:params};
-  log(G,p.name+" 發動技能「"+ROLES[role].name+"」，等待封技股長 "+blocker.name+" 決定是否攔截…");
+  var pendMsg=p.name+" 發動技能「"+ROLES[role].name+"」，等待封技股長 "+blocker.name+" 決定是否攔截…";
+  log(G,pendMsg);setLastAction(G,p,pendMsg);
   restorePendingTimer();
   broadcast();scheduleBots();
   return true;}
@@ -946,11 +980,13 @@ function doBlock(seatId,block){
  clearPendingTimer();G.pending=null;
  if(block){
   blocker.skillUsed=true;from.skillUsed=true;
-  log(G,"封技股長 "+blocker.name+" 攔截了 "+from.name+" 的技能「"+ROLES[from.role].name+"」！");
+  var blockMsg="封技股長 "+blocker.name+" 攔截了 "+from.name+" 的技能「"+ROLES[from.role].name+"」！";
+  log(G,blockMsg);setLastAction(G,blocker,blockMsg);
   setEvent(G,blocker.name+" 封技！"+from.name+" 的技能被阻止","" );
   broadcast();scheduleBots();
  }else{
   log(G,"封技股長 "+blocker.name+" 放行。");
+  setLastAction(G,blocker,"封技股長 "+blocker.name+" 放行 "+from.name+" 的技能「"+ROLES[from.role].name+"」。");
   executeSkill(from,params);
  }
  return true;}
@@ -961,7 +997,8 @@ function executeSkill(p,params){
  p.skillUsed=true;
  if(role==="mouth"){
   var t=playerById(G,params.targetId);
-  log(G,"嘴砲王 "+p.name+" 指定 "+t.name+" 公開一張手牌，由 "+t.name+" 決定公開哪張。");
+  var mouthMsg="嘴砲王 "+p.name+" 指定 "+t.name+" 公開一張手牌，由 "+t.name+" 決定公開哪張。";
+  log(G,mouthMsg);setLastAction(G,p,mouthMsg);
   G.pending={type:"revealChoice",fromSeatId:p.seatId,targetSeatId:t.seatId,
    skillName:ROLES[role].name};
   restorePendingTimer();
@@ -972,30 +1009,36 @@ function executeSkill(p,params){
   var card=tp.hand[params.idx].c;
   p.peeks[tp.seatId]={idx:params.idx,card:card};
   p.notice="你偷窺到 "+tp.name+" 的第 "+(params.idx+1)+" 張手牌："+cardLabel(card);
-  log(G,"偷窺狂 "+p.name+" 秘密查看了 "+tp.name+" 的一張手牌。");
+  /* 只公開「偷窺了誰」，看到哪張牌只有偷窺狂自己知道（p.notice/myPeeks） */
+  var peekMsg="偷窺狂 "+p.name+" 秘密查看了 "+tp.name+" 的一張手牌。";
+  log(G,peekMsg);setLastAction(G,p,peekMsg);
  }else if(role==="boss"){
   var tb=playerById(G,params.targetId);
   var tmp=p.hand[params.myIdx];
   p.hand[params.myIdx]=tb.hand[params.theirIdx];
   tb.hand[params.theirIdx]=tmp;
   clearPeeksOf(G,p.seatId);clearPeeksOf(G,tb.seatId);
-  log(G,"霸道總裁 "+p.name+" 與 "+tb.name+" 交換了一張手牌。");
+  var bossMsg="霸道總裁 "+p.name+" 與 "+tb.name+" 交換了一張手牌。";
+  log(G,bossMsg);setLastAction(G,p,bossMsg);
  }else if(role==="draw"){
   p.hand.push({c:G.deck.pop(),pub:false});
   clearPeeksOf(G,p.seatId);
-  log(G,"換牌王 "+p.name+" 多拿一張手牌，選擇棄置一張。");
+  var drawMsg="換牌王 "+p.name+" 多拿一張手牌，選擇棄置一張。";
+  log(G,drawMsg);setLastAction(G,p,drawMsg);
   G.pending={type:"discardChoice",fromSeatId:p.seatId,targetSeatId:p.seatId,
    skillName:ROLES[role].name};
   restorePendingTimer();
   broadcast();scheduleBots();return;
  }else if(role==="plus"){
   G.community.push(G.deck.pop());G.plusUsed=true;
-  log(G,"加碼姐 "+p.name+" 讓莊家多發一張公牌，公牌變 "+G.community.length+" 張："+G.community.map(cardLabel).join(" ")+"。");
+  var plusMsg="加碼姐 "+p.name+" 讓莊家多發一張公牌，公牌變 "+G.community.length+" 張："+G.community.map(cardLabel).join(" ")+"。";
+  log(G,plusMsg);setLastAction(G,p,plusMsg);
   setEvent(G,"加碼！公牌 "+G.community.map(cardLabel).join(" "),"");
  }else if(role==="shuffle"){
   var olds=params.indices.map(function(i){return G.community[i];});
   params.indices.forEach(function(i){G.community[i]=G.deck.pop();});
-  log(G,"洗牌哥 "+p.name+" 洗掉公牌 "+olds.map(cardLabel).join(" ")+"，重發為 "+G.community.map(cardLabel).join(" ")+"。");
+  var shuffleMsg="洗牌哥 "+p.name+" 洗掉公牌 "+olds.map(cardLabel).join(" ")+"，重發為 "+G.community.map(cardLabel).join(" ")+"。";
+  log(G,shuffleMsg);setLastAction(G,p,shuffleMsg);
   setEvent(G,"洗牌！新公牌 "+G.community.map(cardLabel).join(" "),"");
  }
  broadcast();scheduleBots();}
@@ -1008,7 +1051,8 @@ function doChoice(seatId,idx){
   if(!t.hand[idx]||t.hand[idx].pub)return false;
   t.hand[idx].pub=true;
   clearPendingTimer();G.pending=null;
-  log(G,t.name+" 公開手牌 "+cardLabel(t.hand[idx].c)+"。");
+  var revealMsg=t.name+" 公開手牌 "+cardLabel(t.hand[idx].c)+"。";
+  log(G,revealMsg);setLastAction(G,t,revealMsg);
   setEvent(G,t.name+" 公開手牌 "+cardLabel(t.hand[idx].c),"");
   broadcast();scheduleBots();return true;
  }
@@ -1018,7 +1062,8 @@ function doChoice(seatId,idx){
   if(!p.hand[idx]||p.hand.length!==3)return false;
   var dropped=p.hand.splice(idx,1)[0];
   clearPendingTimer();G.pending=null;
-  log(G,p.name+" 棄置了一張手牌"+(dropped.pub?"（"+cardLabel(dropped.c)+"）":"")+"。");
+  var dropMsg=p.name+" 棄置了一張手牌"+(dropped.pub?"（"+cardLabel(dropped.c)+"）":"")+"。";
+  log(G,dropMsg);setLastAction(G,p,dropMsg);
   broadcast();scheduleBots();return true;
  }
  return false;}
@@ -1204,6 +1249,49 @@ function sendAction(a){
  else if(client.hostConn){
   try{client.hostConn.send({t:"act",action:a});}catch(e){}}}
 
+/* ---------- 玩家聊天室：房主轉發給房間所有真人，不跨房間、機器人不發言 ---------- */
+function hostHandleChat(seatId,text){
+ var G=host;if(!G)return;
+ var p=playerById(G,seatId);
+ if(!p||p.isBot)return;
+ text=String(text==null?"":text).trim().slice(0,200);
+ if(!text)return;
+ if(!G.chat)G.chat=[];
+ G.chat.push({id:Date.now()+"-"+(++chatSeq),seatId:p.seatId,name:p.name,
+  text:text,time:Date.now()});
+ if(G.chat.length>100)G.chat=G.chat.slice(G.chat.length-100);
+ broadcast();}
+function uiSendChat(){
+ var el=document.getElementById("chatInput");
+ var text=(el?el.value:client.ui.chatDraft).trim().slice(0,200);
+ if(!text)return;
+ client.ui.chatDraft="";client.ui.chatStick=true;client.ui.chatFocus=true;
+ if(client.mode==="host")hostHandleChat(client.mySeatId,text);
+ else if(client.hostConn){
+  try{client.hostConn.send({t:"chat",text:text});}catch(e){}
+  render();}}
+function chatKeyDown(ev){
+ if(ev.key==="Enter"&&!ev.isComposing){ev.preventDefault();uiSendChat();}}
+function chatTimeLabel(t){
+ var d=new Date(t),h=d.getHours(),m=d.getMinutes();
+ return (h<10?"0":"")+h+":"+(m<10?"0":"")+m;}
+function chatHTML(v){
+ var msgs=(v.chat||[]).map(function(m){
+  var mine=m.seatId===v.mySeatId;
+  return '<div class="chatmsg'+(mine?" mine":"")+'">'+
+   '<div class="cmeta">'+esc(m.name)+(mine?"（你）":"")+"・"+chatTimeLabel(m.time)+'</div>'+
+   '<div>'+esc(m.text)+'</div></div>';}).join("");
+ return '<div class="card chatbox"><h2>玩家聊天室</h2>'+
+  '<div class="chatlist" id="chatList" '+
+  'onscroll="client.ui.chatStick=this.scrollHeight-this.scrollTop-this.clientHeight<60">'+
+  (msgs||'<div class="chatempty">還沒有訊息，打聲招呼吧！</div>')+'</div>'+
+  '<div class="chatrow">'+
+  '<input type="text" id="chatInput" maxlength="200" placeholder="輸入訊息，Enter 送出" '+
+  'value="'+esc(client.ui.chatDraft)+'" aria-label="聊天訊息" '+
+  'oninput="client.ui.chatDraft=this.value" onkeydown="chatKeyDown(event)">'+
+  '<button type="button" class="btn primary" onclick="uiSendChat()">送出</button>'+
+  '</div></div>';}
+
 /* ---------- 加入 / 離開 / 房主接手 ---------- */
 function clearGuestTimers(){
  if(client.reconnectTimer){clearTimeout(client.reconnectTimer);client.reconnectTimer=null;}
@@ -1372,6 +1460,7 @@ function leaveToHome(keepError){
  client.reconMsg="";client.reconFatal=false;client.hostPeerPurpose="";
  client.ui.skillOpen=false;client.ui.skillSel={};client.ui.raiseTo=null;client.ui.turnKey="";
  client.ui.hideNotice="";client.ui.lastHandNum=0;client.ui.note="";
+ client.ui.chatDraft="";client.ui.chatStick=true;client.ui.chatFocus=false;
  botToken++;
  if(botTimer){clearTimeout(botTimer);botTimer=null;}
  clearPendingTimer();cancelCountdown();
@@ -1573,8 +1662,8 @@ function render(){
  var app=document.getElementById("app");
  if(!app)return;
  var noteFocus=null,active=document.activeElement;
- if(active&&active.id==="myNote")
-  noteFocus={start:active.selectionStart,end:active.selectionEnd};
+ if(active&&(active.id==="myNote"||active.id==="chatInput"))
+  noteFocus={id:active.id,start:active.selectionStart,end:active.selectionEnd};
  if(!client.mode){app.innerHTML=cornerHTML(null)+renderHome();return;}
  if(client.joining){
   app.innerHTML=cornerHTML(null)+bannerHTML()+'<div class="card"><h2>加入房間 '+esc(client.code)+'…</h2>'+
@@ -1586,8 +1675,14 @@ function render(){
  if(v.phase==="lobby"){client.ui.note="";
   app.innerHTML=cornerHTML(v)+reconHTML()+renderLobby(v);}
  else app.innerHTML=cornerHTML(v)+reconHTML()+renderGame(v);
- if(noteFocus){
-  var ta=document.getElementById("myNote");
+ var chatList=document.getElementById("chatList");
+ if(chatList&&client.ui.chatStick)chatList.scrollTop=chatList.scrollHeight;
+ if(client.ui.chatFocus){
+  client.ui.chatFocus=false;
+  var ci=document.getElementById("chatInput");
+  if(ci){try{ci.focus({preventScroll:true});}catch(e){}}}
+ else if(noteFocus){
+  var ta=document.getElementById(noteFocus.id);
   if(ta){try{ta.focus({preventScroll:true});
    ta.setSelectionRange(noteFocus.start,noteFocus.end);}catch(e){}}}}
 function renderHome(){
@@ -1714,6 +1809,7 @@ function renderLobby(v){
   '<div class="room-grid"><div>'+main+'</div>'+
   '<div class="card"><h2>玩家（'+v.players.length+'／5）</h2>'+playerListHTML(v)+
   '<p class="note">切到背景不會顯示離線、回來自動同步；房主離線時由最早加入的在線玩家接手，遊戲繼續。暫時離開的玩家由機器人託管，回來自動回座位。</p></div></div>'+
+  chatHTML(v)+
   '<div class="card">'+rulesHTML()+'</div>';}
 function lobbySettings(patch){
  var v=client.view,s={botCount:v.settings.botCount,
@@ -2063,7 +2159,12 @@ function renderGame(v){
   v.handNum+'<span style="font-size:.95rem">/'+roundsOf(v.settings)+'</span></div></div>'+
   '<div class="topmain"><div class="topphase">'+esc(panels.title)+'</div>'+
   '<div class="topinstr">'+esc(panels.instr)+'</div>'+roomLineHTML(v)+'</div></div>';
- return topbar+err+
+ var lastAct=v.lastAction?
+  '<div class="lastact" role="status"><span class="latag">上一位玩家</span>'+
+  '<span class="latext">'+esc(v.lastAction.text)+'</span></div>':
+  '<div class="lastact none"><span class="latag">上一位玩家</span>'+
+  '<span class="latext">本局剛開始，還沒有人行動。</span></div>';
+ return topbar+lastAct+err+
   '<div class="game-grid">'+
   '<div class="players-col"><h2>玩家（點角色牌看技能）</h2>'+
    v.players.map(function(p){return playerRowHTML(v,p);}).join("")+'</div>'+
@@ -2071,6 +2172,7 @@ function renderGame(v){
   '<div class="actions-col">'+panels.controls+'</div>'+
   handBarHTML(v)+noteHTML()+
   '</div>'+
+  chatHTML(v)+
   rankings+
   '<div class="card"><h2>對局紀錄</h2><div class="log">'+
   v.log.map(function(m){return '<div>'+esc(m)+'</div>';}).join("")+'</div></div>'+
