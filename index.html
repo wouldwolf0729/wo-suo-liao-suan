@@ -2294,5 +2294,45 @@ try{
 }catch(e){}
 render();
 </script>
+<style>
+.full-rules-bottom{box-sizing:border-box;width:100%;max-width:100%;clear:both;margin:16px auto 24px;padding:0 14px 14px;background:#fff;color:#111;border:2px solid #111;border-radius:12px;overflow-wrap:anywhere;word-break:break-word}
+.full-rules-bottom summary{cursor:pointer;font-weight:700;font-size:1.05rem;padding:14px 2px;color:#111;background:#fff}
+.full-rules-bottom h3{margin:14px 0 6px;color:inherit}
+.full-rules-bottom p,.full-rules-bottom li{line-height:1.7;color:inherit}
+.full-rules-bottom ul{margin:6px 0;padding-left:1.4em}
+.full-rules-bottom table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:8px 0}
+.full-rules-bottom th,.full-rules-bottom td{border:1px solid currentColor;padding:6px 8px;text-align:left;vertical-align:top}
+html[data-theme="dark"] .full-rules-bottom{background:#000;color:#fff;border-color:#fff}
+html[data-theme="dark"] .full-rules-bottom summary{background:#000;color:#fff}
+@media(max-width:640px){.full-rules-bottom{margin:12px auto 18px;padding:0 10px 12px;border-radius:8px}}
+</style>
+<details class="full-rules-bottom"><summary>完整規則（點開／收合）</summary>
+<h3>我梭了算（5 人）</h3>
+<p><b>目標：</b>撲克下注加角色技能。打滿設定局數後，籌碼最多者勝（同籌碼並列）。</p>
+<h3>設置</h3><ul>
+<li>固定 5 名玩家（真人不足由機器人補位）；局數由房主設定 1～20 局，預設 5 局，快速單人也可設定。</li>
+<li>每人起始 50 個籌碼，跨局保留；每局開始前每人先下底注 1 個籌碼。</li>
+<li>每局每人抽 1 張角色牌：8 種技能隨機不重複發給 5 人，每局重抽。角色牌公開，手牌只有自己看得到（被公開者除外）。</li>
+<li>五名玩家輪流當莊家，莊家為第一個下注者。</li></ul>
+<h3>流程</h3><ul>
+<li>每人 2 張手牌、公牌 5 張：翻牌 3 張→轉牌 1 張→河牌 1 張，每階段一輪下注，莊家先下注、依序行動。</li>
+<li>輪到自己時，先決定是否使用技能（下注前、每局一次；封技股長為反應式攔截），再下注或棄牌。</li>
+<li>可過牌（無人下注時）／跟注／加注（最低加注 1）／棄牌／All-in；賭俠哥除外，下注後至少保留 1 籌碼。一輪下注到所有未棄牌者下注額相等且都行動過才結束，All-in 邊池正確計算。</li>
+<li>該局結束剩餘玩家亮牌比大小，牌面比照德州撲克；只剩一人未棄牌時直接贏得底池、不亮牌。籌碼歸零者後續局出局觀戰。</li></ul>
+<h3>角色技能</h3>
+<table><tr><th>角色</th><th>技能</th></tr>
+<tr><th>嘴砲王</th><td>指定一名玩家，公開一張手牌，由被指定玩家決定公開哪張。</td></tr>
+<tr><th>偷窺狂</th><td>指定一名玩家，秘密查看他的一張手牌，由偷窺狂決定看哪張（只有偷窺狂看到）。</td></tr>
+<tr><th>霸道總裁</th><td>指定一名玩家，和他交換一張手牌，由霸道總裁決定交換哪張。</td></tr>
+<tr><th>換牌王</th><td>從牌堆多拿一張手牌，並棄置一張不要的牌。</td></tr>
+<tr><th>加碼姐</th><td>讓莊家多發一張公牌，場上所有玩家皆可使用（公牌變 6 張）。</td></tr>
+<tr><th>洗牌哥</th><td>讓莊家重發一張或兩張公牌，並可指定洗掉哪張；限第一輪使用。</td></tr>
+<tr><th>賭俠哥</th><td>棄牌時拿回本局已下注籌碼的一半（無條件捨去小數）；禁止 All-in。</td></tr>
+<tr><th>封技股長</th><td>任何時刻可阻止一名玩家使用技能。有人發動技能時詢問是否攔截，15 秒逾時不攔截；攔截成功雙方技能都算用掉；棄牌後不可攔截。</td></tr></table>
+<h3>牌型大小（由大到小）</h3><ul>
+<li>皇家同花順＞同花順＞四條（鐵支）＞葫蘆＞同花＞順子＞三條＞兩對＞一對＞散牌。</li>
+<li>花色不影響大小，只比數字；A 最大、2 最小（A-2-3-4-5 為最小順子）。同牌型先比關鍵牌、再比踢腳牌；完全平手分池，餘數依莊家下家順序發。</li></ul>
+<p><b>網頁版假設（規則圖未明說處）：</b>每人 2 張手牌、公牌 5 張與各階段下注如上；被指定公開手牌／棄牌選擇逾時 30 秒自動決定。底池、每人本局下注、剩餘籌碼、莊家、棄牌、技能已用全部公開。機器人難度簡單／中等／困難／專家、速度慢／中／快由房主或快速單人設定，全真人對局不顯示。</p>
+</details>
 </body>
 </html>
