@@ -359,86 +359,101 @@ border:1px solid var(--line);border-radius:14px;padding:7px 12px;line-height:1.5
  .room-grid .card,.room-grid button,.room-grid input,.room-grid summary,
  .chatbox,.chatbox button,.chatbox input{
   scroll-margin-top:196px}}
-/* ===== 手機直式：縮小版電腦牌桌（左窄玩家列／中央牌桌底池／右下注行動／底部手牌）
-   不再上下堆疊；筆記在牌桌下方、聊天室在其下；電腦版（>900px）不變 ===== */
+/* ===== 手機直式 BGA 式牌桌（≤900px）：頂部薄玩家列／薄提示／中央牌桌底池最大寬／
+   底部手牌＋下注小藥丸／筆記與聊天室在下方；不要左欄、不左右滑；電腦版（>900px）不變 ===== */
 @media(max-width:900px){
- .wrap{padding-left:8px;padding-right:8px}
- .topbar{gap:9px;padding:9px 11px;border-radius:15px}
- .roundbox{padding:4px 10px;border-radius:11px}
- .roundbox .rk2{font-size:.68rem;letter-spacing:.2em}
- .roundbox .rv{font-size:1.2rem}
+ .wrap{padding-left:6px;padding-right:6px}
+ /* 薄提示列 */
+ .topbar{gap:8px;padding:8px 10px;border-radius:14px;flex-wrap:nowrap}
+ .roundbox{padding:3px 9px;border-radius:10px;flex:0 0 auto}
+ .roundbox .rk2{font-size:.64rem;letter-spacing:.18em}
+ .roundbox .rv{font-size:1.12rem}
  .topmain{flex:1 1 0;min-width:0}
- .topphase{font-size:1.02rem;line-height:1.35}
- .topinstr{font-size:.8rem;line-height:1.45}
- .topbar .roomline{font-size:.74rem;gap:6px;margin-top:5px}
- .topbar .roomcode{font-size:.95rem;letter-spacing:.18em}
- .topbar .copybtn{min-height:28px;padding:2px 8px;font-size:.74rem}
- .lastact{margin-top:8px;padding:7px 10px;font-size:.82rem;gap:7px;border-radius:12px}
- .lastact .latag{font-size:.72rem;padding:2px 9px}
- .game-grid{grid-template-columns:minmax(94px,29%) minmax(0,1fr) minmax(94px,29%);
-  grid-template-areas:"players center actions" "hand hand hand" "note note note";
-  gap:7px;margin-top:9px}
- .players-col{padding:7px 6px;border-radius:15px;
-  max-height:min(46dvh,540px);overflow-y:auto;overscroll-behavior:contain;
-  scrollbar-width:thin}
- .players-col h2{font-size:.78rem;line-height:1.4;margin:1px 2px 4px}
- .prow{gap:5px;padding:6px 5px;border-radius:11px;margin-top:6px;align-items:flex-start}
- .avatar{flex-basis:28px;width:28px;height:28px;font-size:.88rem;border-width:2px}
- .prowmain{flex:1 1 0;min-width:0}
- .pillscore{font-size:.66rem;padding:2px 7px;gap:4px;flex-wrap:wrap;white-space:normal}
- .pname{font-size:.84rem;line-height:1.4;margin-top:3px;word-break:keep-all;overflow-wrap:anywhere}
- .pmeta{font-size:.68rem;line-height:1.4;overflow-wrap:anywhere}
- .prow .handrow{gap:3px;margin-top:4px}
+ .topphase{font-size:.98rem;line-height:1.3}
+ .topinstr{font-size:.78rem;line-height:1.4}
+ .topbar .roomline{font-size:.72rem;gap:5px;margin-top:4px}
+ .topbar .roomcode{font-size:.9rem;letter-spacing:.16em}
+ .topbar .copybtn{min-height:26px;padding:1px 8px;font-size:.72rem}
+ .lastact{margin-top:7px;padding:6px 10px;font-size:.8rem;gap:7px;border-radius:11px}
+ .lastact .latag{font-size:.7rem;padding:2px 9px}
+ .bubble{border-radius:13px;padding:7px 10px;font-size:.8rem;line-height:1.45;margin-bottom:8px}
+ /* 單欄順序：玩家列→牌桌→手牌→下注藥丸→筆記（聊天室在格線下方） */
+ .game-grid{grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"players" "center" "hand" "actions" "note";
+  gap:8px;margin-top:8px}
+ /* 頂部薄玩家列：5 人橫排小面板 */
+ .players-col{display:flex;flex-wrap:wrap;gap:5px;padding:7px 6px;border-radius:14px;
+  max-height:none;overflow:visible;width:100%}
+ .players-col h2{flex:1 1 100%;font-size:.72rem;line-height:1.35;margin:0 2px}
+ .prow{flex:1 1 0;min-width:0;flex-direction:column;align-items:center;text-align:center;
+  gap:3px;padding:6px 3px;margin-top:0;border-radius:11px}
+ .avatar{flex-basis:26px;width:26px;height:26px;font-size:.85rem;border-width:2px}
+ .prowmain{display:flex;flex-direction:column;align-items:center;gap:2px;
+  flex:1 1 auto;min-width:0;width:100%}
+ .pname{order:-1;font-size:.8rem;line-height:1.35;margin-top:0;
+  word-break:keep-all;overflow-wrap:anywhere}
+ .pillscore{font-size:.64rem;padding:2px 6px;gap:3px;justify-content:center;
+  flex-wrap:wrap;white-space:normal;line-height:1.35}
+ .pmeta{font-size:.64rem;line-height:1.35;overflow-wrap:anywhere}
+ .prow .handrow{justify-content:center;gap:3px;margin-top:2px}
  .prow .handrow .pmeta{display:none}
- .prow .cardback{width:23px;height:33px;font-size:.55rem;border-width:1.5px}
- .prow .pcard-face.small{width:24px;height:35px;font-size:.68rem;border-radius:5px}
- .prow .pcard-face.small .suit{font-size:.75rem}
- .prow .rolecard{flex:1 1 100%;width:auto;min-height:38px;margin-left:0;
-  flex-direction:row;flex-wrap:wrap;gap:2px 6px;padding:5px 4px;
-  font-size:.78rem;border-radius:9px}
- .prow .rolecard .rk{font-size:.62rem;letter-spacing:.12em}
- .bubble{border-radius:15px;padding:8px 9px;font-size:.8rem;line-height:1.45;margin-bottom:8px}
- .table{padding:10px 6px;border-width:3px;border-radius:15px}
- .table .pot{font-size:.95rem;margin-bottom:5px}
- .table .street{font-size:.72rem;line-height:1.45;margin-bottom:7px;overflow-wrap:anywhere}
- .comm{gap:3px;min-height:0}
- .table .pcard-face{width:23px;height:34px;font-size:.7rem;border-radius:5px;line-height:1.1}
- .table .pcard-face .suit{font-size:.8rem}
- .table .slot{width:23px;height:34px;font-size:.6rem;border-radius:5px;
-  writing-mode:vertical-rl;letter-spacing:.15em}
- .actions-col{display:flex;flex-direction:column;gap:7px}
- .actbtn{gap:6px;padding:7px 8px 7px 7px;min-height:52px;border-radius:16px;border-width:2px;
-  align-items:center}
- .actbtn .ic{flex-basis:29px;width:29px;height:29px;border-radius:9px;font-size:.85rem}
- .actbtn .at{font-size:.84rem;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
- .actbtn .ad{display:none}
- .raisebox{padding:8px;border-radius:14px;gap:7px;font-size:.8rem;justify-content:center;text-align:center}
- .raisebox .stepper{gap:5px;padding:3px 5px}
- .raisebox .stepper button{width:34px;height:34px}
- .raisebox .stepper .n{font-size:1rem}
- .actions-col .skillbox{padding:9px 8px;margin-top:0;font-size:.8rem;border-radius:14px}
- .actions-col .skillbox .small{font-size:.76rem}
- .skillbox .selbtn{flex:1 1 100%;min-height:40px;padding:6px 8px;font-size:.8rem}
- .skillbox .controls{gap:7px}
- .skillbox .controls .btn{flex:1 1 100%;min-height:42px;padding:7px 8px}
+ .prow .cardback{width:19px;height:27px;font-size:.52rem;border-width:1.5px;border-radius:4px}
+ .prow .pcard-face.small{width:20px;height:29px;font-size:.64rem;border-radius:4px}
+ .prow .pcard-face.small .suit{font-size:.7rem}
+ .prow .rolecard{flex:0 0 auto;width:100%;min-height:36px;margin-left:0;margin-top:auto;
+  flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:center;
+  gap:1px 5px;padding:4px 2px;font-size:.74rem;border-radius:9px;line-height:1.3}
+ .prow .rolecard .rk{font-size:.6rem;letter-spacing:.08em}
+ .prow .rolecard .rk:first-child{display:none}
+ /* 中央牌桌：最大寬，公牌一列排滿 */
+ .table{padding:12px 8px;border-width:4px;border-radius:16px}
+ .table .pot{font-size:1.12rem;margin-bottom:4px}
+ .table .street{font-size:.78rem;line-height:1.45;margin-bottom:8px;overflow-wrap:anywhere}
+ .comm{gap:5px;min-height:0;flex-wrap:nowrap}
+ .table .pcard-face,.table .slot{width:min(60px,calc((100% - 25px)/6));height:auto;
+  aspect-ratio:5/7;min-width:0;border-radius:7px}
+ .table .pcard-face{font-size:1rem;line-height:1.12}
+ .table .pcard-face .suit{font-size:1.15rem}
+ .table .slot{font-size:.72rem;writing-mode:horizontal-tb;letter-spacing:.05em}
+ /* 底部手牌 */
  .handbar{padding:11px 10px;border-radius:15px}
  .handbar .ht{font-size:.94rem;line-height:1.45}
- .handbar .hcards{gap:9px;margin-top:9px}
- .handbar .pcard-face.big{width:64px;height:92px;font-size:1.5rem}
- .handbar .pcard-face.big .suit{font-size:1.75rem}
+ .handbar .hcards{gap:10px;margin-top:9px}
+ .handbar .pcard-face.big{width:66px;height:94px;font-size:1.55rem}
+ .handbar .pcard-face.big .suit{font-size:1.8rem}
  .handbar .hmeta{font-size:.8rem;line-height:1.55;margin-top:8px}
+ /* 底部下注小藥丸 */
+ .actions-col{display:flex;flex-direction:row;flex-wrap:wrap;gap:7px}
+ .actbtn{flex:1 1 30%;width:auto;min-width:0;min-height:48px;border-radius:999px;
+  border-width:2px;padding:7px 10px 7px 8px;gap:6px;justify-content:center;text-align:center}
+ .actbtn .ic{flex-basis:28px;width:28px;height:28px;border-radius:50%;font-size:.85rem}
+ .actbtn .at{font-size:.88rem;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
+ .actbtn .ad{display:none}
+ .actbtn.wait{flex:1 1 100%}
+ .raisebox{flex:1 1 100%;padding:7px 10px;border-radius:999px;gap:8px;
+  font-size:.85rem;justify-content:center;text-align:center}
+ .raisebox .stepper{gap:6px;padding:3px 6px;border-radius:999px}
+ .raisebox .stepper button{width:36px;height:36px;border-radius:50%}
+ .raisebox .stepper .n{font-size:1.05rem}
+ .actions-col .skillbox{flex:1 1 100%;padding:10px;margin-top:0;font-size:.82rem;border-radius:14px}
+ .actions-col .skillbox .small{font-size:.78rem}
+ .skillbox .selbtn{flex:1 1 45%;min-height:42px;padding:6px 8px;font-size:.82rem}
+ .skillbox .controls{gap:7px}
+ .skillbox .controls .btn{flex:1 1 45%;min-height:44px;padding:7px 8px}
  .notebox{padding:12px}
 }
 @media(max-width:400px){
- .game-grid{grid-template-columns:minmax(88px,29%) minmax(0,1fr) minmax(88px,29%);gap:6px}
- .avatar{flex-basis:25px;width:25px;height:25px;font-size:.8rem}
- .pillscore{font-size:.62rem;padding:2px 6px}
- .pname{font-size:.8rem}
- .table .pcard-face,.table .slot{width:21px;height:31px}
- .actbtn{padding:6px 7px 6px 6px;min-height:50px}
- .actbtn .ic{flex-basis:26px;width:26px;height:26px;font-size:.8rem}
- .actbtn .at{font-size:.78rem}
- .handbar .pcard-face.big{width:58px;height:84px;font-size:1.35rem}
+ .avatar{flex-basis:24px;width:24px;height:24px;font-size:.8rem}
+ .pname{font-size:.76rem}
+ .pillscore{font-size:.6rem;padding:2px 5px}
+ .pmeta{font-size:.6rem}
+ .prow .rolecard{font-size:.7rem;min-height:34px}
+ .table .pcard-face{font-size:.92rem}
+ .table .pcard-face .suit{font-size:1.05rem}
+ .handbar .pcard-face.big{width:60px;height:86px;font-size:1.4rem}
+ .actbtn{padding:6px 8px 6px 7px;min-height:46px}
+ .actbtn .ic{flex-basis:25px;width:25px;height:25px;font-size:.8rem}
+ .actbtn .at{font-size:.84rem}
 }
 </style>
 </head>
