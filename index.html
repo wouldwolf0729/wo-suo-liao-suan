@@ -614,7 +614,7 @@ function hostCreateRoom(name,settings,solo){
  client.mode="host";client.myName=name;client.error="";client.solo=!!solo;
  client.leaving=false;client.reconMsg="";client.reconFatal=false;
  host=newHostState(normalizeSettings(null,settings));
- host.players.push(makePlayer("s1",name,false,0));
+ var hp0=makePlayer("s1",name,false,0);hp0.deviceId=bgDeviceId();host.players.push(hp0);
  client.mySeatId="s1";client.snapshotHostSeatId="s1";
  log(host,name+" 建立了房間。");
  if(solo){client.code="單人";startGame();}
@@ -716,6 +716,11 @@ function hostHandleJoin(conn,data){
  var G=host,name=String(data.name||"").trim().slice(0,12)||"玩家",existing=null;
  if(data.seatId)existing=G.players.filter(function(p){
   return !p.isBot&&p.seatId===data.seatId;})[0]||null;
+ if(!existing&&data.deviceId){
+  var dev=G.players.filter(function(p){
+   return !p.isBot&&p.seatId!==client.mySeatId&&p.name===name&&
+    p.deviceId&&p.deviceId===data.deviceId;});
+  if(dev.length===1)existing=dev[0];}
  if(!existing){
   var named=G.players.filter(function(p){
    return !p.isBot&&!p.connected&&p.name===name;});
@@ -723,6 +728,8 @@ function hostHandleJoin(conn,data){
  if(existing){
   var old=client.conns[existing.seatId];
   existing.connected=true;existing.away=false;clearAwayTimer(existing.seatId);
+  if(data.deviceId)existing.deviceId=data.deviceId;
+  if(G.phase==="lobby")resetReady(G);
   conn._seatId=existing.seatId;client.conns[existing.seatId]=conn;
   if(old&&old!==conn){try{old.close();}catch(e){}}
   log(G,existing.name+" 已回來，同步最新狀態。");
@@ -734,7 +741,7 @@ function hostHandleJoin(conn,data){
   name=baseName+(suffix++);
  var seatId="s"+(G.players.length+1)+"-"+Math.floor(Math.random()*99999);
  var maxSeq=0;G.players.forEach(function(p){maxSeq=Math.max(maxSeq,p.joinSeq||0);});
- var p=makePlayer(seatId,name,false,maxSeq+1);G.players.push(p);
+ var p=makePlayer(seatId,name,false,maxSeq+1);p.deviceId=data.deviceId||"";G.players.push(p);
  conn._seatId=seatId;client.conns[seatId]=conn;
  log(G,name+" 加入了房間。");resetReady(G);broadcast();}
 function hostHandleDisconnect(seatId,conn,explicit){
@@ -1358,6 +1365,16 @@ function hostHandleAction(seatId,a){
   broadcast();return;}
  if(a.type==="backSettings"&&isHost&&G.phase==="lobby"&&G.step==="ready"){
   G.step="settings";resetReady(G);broadcast();return;}
+ if(a.type==="kick"&&isHost&&G.phase==="lobby"){
+  var kt=playerById(G,a.targetId);
+  if(kt&&!kt.isBot&&kt.seatId!==client.mySeatId){
+   var kc=client.conns[kt.seatId];delete client.conns[kt.seatId];
+   clearAwayTimer(kt.seatId);
+   G.players=G.players.filter(function(x){return x.seatId!==kt.seatId;});
+   if(kc){try{kc.send({t:"kicked",msg:"你已被房主移出房間。"});}catch(e){}
+    setTimeout(function(){try{kc.close();}catch(e){}},300);}
+   resetReady(G);log(G,kt.name+" 已被房主移出房間。");broadcast();}
+  return;}
  if(a.type==="ready"&&G.phase==="lobby"&&G.step==="ready"){
   p.ready=!!a.ready;
   log(G,p.name+(p.ready?" 已準備。":" 取消準備。"));
@@ -1434,14 +1451,27 @@ function startHeartbeat(){
   try{client.hostConn.send({t:"ping"});}catch(e){}
  },8000);}
 var joinTries=0;
+/* 同裝置辨識：同一台裝置（瀏覽器）固定代碼，配合相同名字可接回原座位 */
+function bgDeviceId(){try{var k="bg-device-id",v=localStorage.getItem(k);
+if(!v){v="d"+Date.now().toString(36)+Math.random().toString(36).slice(2,12);
+localStorage.setItem(k,v);}return v;}catch(e){
+if(!window.__bgDevId)window.__bgDevId="d"+Date.now().toString(36)+Math.random().toString(36).slice(2,12);
+return window.__bgDevId;}}
+var joinRetryTimer=null;
+function joinProgressText(code){return "正在加入房間 "+code+"…（第 "+Math.min(joinTries+1,6)+"／6 次嘗試）";}
+
 function guestJoinFailed(msg){
- /* 房主切背景時房間碼可能暫時登記不到：自動重試約 5 次才顯示找不到房間 */
- if(joinTries<5){joinTries++;
-  setTimeout(function(){
+ /* 房主切背景時房間碼可能暫時登記不到：自動重試約 5 次才顯示找不到房間。
+    同一次嘗試的多個失敗訊號（逾時／斷線／錯誤）只算一次，重試只跑一條 */
+ if(client._joinFailGen===client.peerGen||joinRetryTimer)return;
+ client._joinFailGen=client.peerGen;
+ if(joinTries<5){joinTries++;render();
+  joinRetryTimer=setTimeout(function(){joinRetryTimer=null;
    if(client.mode==="guest"&&client.joining&&!client.view&&!client.leaving)guestConnect(true);
   },2500);return;}
  client.error=msg;leaveToHome(true);render();}
 function joinRoom(name,code){
+ if(client.joining)return;
  if(typeof Peer==="undefined"){client.error="連線元件載入失敗，請檢查網路後重新整理。";render();return;}
  joinTries=0;
  client.mode="guest";client.myName=name;client.code=code;client.error="";
@@ -1461,7 +1491,7 @@ function guestConnect(isReconnect){
   client.hostConn=conn;
   conn.on("open",function(){
    if(gen!==client.peerGen)return;
-   try{conn.send({t:"join",name:client.myName,seatId:client.mySeatId});}catch(e){}});
+   try{conn.send({t:"join",name:client.myName,seatId:client.mySeatId,deviceId:bgDeviceId()});}catch(e){}});
   conn.on("data",function(data){
    if(gen!==client.peerGen||!data)return;
    client.lastDataAt=Date.now();
@@ -1474,6 +1504,8 @@ function guestConnect(isReconnect){
     client.snapshot=data.state;client.snapshotHostSeatId=data.hostSeatId;
    }else if(data.t==="hostLeaving"){
     handleGuestDisconnect(true);
+   }else if(data.t==="kicked"){
+    client.error=data.msg||"你已被房主移出房間。";leaveToHome(true);render();
    }else if(data.t==="reject"){
     if(client.view){
      client.reconMsg=data.msg;client.reconFatal=true;clearGuestTimers();render();
@@ -1810,8 +1842,9 @@ function render(){
  if(!client.mode){app.innerHTML=cornerHTML(null)+renderHome();return;}
  if(client.joining){
   app.innerHTML=cornerHTML(null)+bannerHTML()+'<div class="card"><h2>加入房間 '+esc(client.code)+'…</h2>'+
-   '<p class="muted">正在連線到房主，請稍候。</p>'+
-   '<div class="controls"><button type="button" class="btn" onclick="cancelJoin()">取消</button></div></div>';
+   '<p class="muted" role="status">'+esc(joinProgressText(client.code))+
+   '房主可能剛切回前景，正在自動重試，請稍候。</p>'+
+   '<div class="controls"><button type="button" class="btn" onclick="cancelJoin()">取消加入</button></div></div>';
   return;}
  var v=client.view;
  if(!v){app.innerHTML=cornerHTML(null)+bannerHTML()+'<div class="card">載入中…</div>';return;}
@@ -1855,7 +1888,7 @@ function renderHome(){
  '<label class="fld" for="joinCodeInput">房間碼</label>'+
  '<input type="text" id="joinCodeInput" class="code-input" maxlength="4" placeholder="ABCD" value="'+esc(h.code)+'" oninput="client.home.code=this.value.toUpperCase()">'+
  '<button type="button" class="btn primary home-btn" onclick="uiJoinRoom()">加入房間</button>'+
- '<p class="note">切到其他畫面或背景處理事情不會被踢出，回來會自動同步最新狀態；真的離線後也可用相同名字與房間碼重新加入，回到原座位。</p>'+
+ '<p class="note">切到其他畫面或背景處理事情不會被踢出，回來會自動同步最新狀態；真的離線後也可用相同名字與房間碼重新加入，回到原座位。斷線後用同一台裝置、相同名字與房間碼重新加入，可立即接回原座位繼續本局；房主在準備室可踢人；加入房間時會顯示第幾次嘗試，也可以取消加入。</p>'+
  '</div></div>'+
  '<div class="card">'+rulesHTML()+'</div>';}
 function homeSetBots(n){client.home.botCount=n;render();}
@@ -1883,7 +1916,9 @@ function uiJoinRoom(){
  if(code.length!==4){client.error="請輸入 4 碼房間碼。";render();return;}
  client.home.name=name;client.home.code=code;client.error="";
  joinRoom(name,code);}
-function cancelJoin(){client.leaving=true;leaveToHome();render();}
+function cancelJoin(){
+ if(joinRetryTimer){clearTimeout(joinRetryTimer);joinRetryTimer=null;}
+ client.leaving=true;leaveToHome();client.error="已取消加入。";render();}
 function roomLineHTML(v){
  var isHost=client.mode==="host";
  var hasBots=v.phase==="lobby"?v.settings.botCount>0:
@@ -1907,7 +1942,12 @@ function playerListHTML(v){
   return '<div class="player'+(p.seatId===v.mySeatId?" me":"")+'">'+
    '<span class="dot" style="background:'+p.color+'"></span>'+
    '<span class="grow"><span class="nm">'+esc(p.name)+'</span>'+tags+ready+
-   '<div class="meta">'+conn+'</div></span></div>';}).join("");}
+   '<div class="meta">'+conn+'</div></span>'+
+   (client.mode==="host"&&!p.isBot&&p.seatId!==v.mySeatId?
+    '<button type="button" class="btn small danger" onclick="uiKick(\''+p.seatId+'\')">踢人</button>':"")+
+   '</div>';}).join("");}
+function uiKick(seatId){if(window.confirm("確定要把這位玩家移出房間嗎？"))
+ sendAction({type:"kick",targetId:seatId});}
 function renderLobby(v){
  var isHost=client.mode==="host";
  var err=client.error?'<div class="err">'+esc(client.error)+'</div>':"";
